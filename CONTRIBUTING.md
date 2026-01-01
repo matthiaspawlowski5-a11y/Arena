@@ -1,33 +1,95 @@
-# How to become a contributor and submit your own code
+import android.content.Context
+import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
-## Contributor License Agreements
+// Inicjalizacja DataStore
+val Context.dataStore by preferencesDataStore(name = "settings")
+val LANG_KEY = stringPreferencesKey("app_language")
 
-We'd love to accept your sample apps and patches! Before we can take them, we
-have to jump a couple of legal hurdles.
+enum class AppLanguage(val label: String, val title: String) {
+    ENGLISH("English", "AI Arena Mobile"),
+    DEUTSCHE("Deutsche", "AI Arena Mobil"),
+    POLSKI("Polski", "AI Arena Mobilna")
+}
 
-Please fill out either the individual or corporate Contributor License Agreement
-(CLA).
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            
+            // Odczyt zapisanego języka (domyślnie ENGLISH)
+            val savedLangName by context.dataStore.data
+                .map { it[LANG_KEY] ?: AppLanguage.ENGLISH.name }
+                .collectAsState(initial = AppLanguage.ENGLISH.name)
 
-  * If you are an individual writing original source code and you're sure you
-    own the intellectual property, then you'll need to sign an [individual CLA](https://developers.google.com/open-source/cla/individual).
-  * If you work for a company that wants to allow you to contribute your work,
-    then you'll need to sign a [corporate CLA](https://developers.google.com/open-source/cla/corporate).
+            val currentLang = AppLanguage.valueOf(savedLangName)
 
-Follow either of the two links above to access the appropriate CLA and
-instructions for how to sign and return it. Once we receive it, we'll be able to
-accept your pull requests.
+            MaterialTheme {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    SmallTopAppBar(
+                        title = { Text(currentLang.title) },
+                        actions = {
+                            LanguageSelector { newLang ->
+                                // Zapisywanie nowego wyboru
+                                scope.launch {
+                                    context.dataStore.edit { it[LANG_KEY] = newLang.name }
+                                }
+                            }
+                        }
+                    )
+                    LMArenaWebView("https://lmarena.ai")
+                }
+            }
+        }
+    }
+}
 
-## Contributing A Patch
+@Composable
+fun LanguageSelector(onLangSelected: (AppLanguage) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
 
-1. Submit an issue describing your proposed change to the repo in question.
-1. The repo owner will respond to your issue promptly.
-1. If your proposed change is accepted, and you haven't already done so, sign a
-   Contributor License Agreement (see details above).
-1. Fork the desired repo, develop and test your code changes.
-1. Ensure that your code adheres to the existing style in the sample to which
-   you are contributing. Refer to the
-   [AOSP Java Code Style for Contributors](https://source.android.com/setup/contribute/code-style) for the
-   recommended coding standards for this organization.
-1. Ensure that your code has an appropriate set of unit tests which all pass.
-1. Submit a pull request.
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Text("🌐")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            AppLanguage.values().forEach { lang ->
+                DropdownMenuItem(
+                    text = { Text(lang.label) },
+                    onClick = {
+                        onLangSelected(lang)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
 
+@Composable
+fun LMArenaWebView(url: String) {
+    AndroidView(factory = { context ->
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = WebViewClient()
+            loadUrl(url)
+        }
+    }, modifier = Modifier.fillMaxSize())
+}
